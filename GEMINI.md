@@ -13,13 +13,13 @@ At each step where my intervention is required, give me a concise update of what
 
 ### Architecture
 - `scripts/aero_models/`: Contains the core aerodynamic solvers.
-    - `bemt.py`: Modular BEMT solver with Reynolds-varying polar interpolation.
+    - `bemt.py`: High-fidelity Local BEMT solver with Reynolds-varying polar interpolation and Prandtl Tip/Root Loss factors.
     - `llt.py`: Lifting Line Theory implementation.
 - `scripts/plotting/`: Scripts for generating PDF plots of results and comparisons.
 - `scripts/`: Data processing and comparison scripts.
     - `parse_comsol_polars.py`: Processes CFD-generated polar data.
     - `parse_thrust_stand.py`: Processes experimental CSVs using `rotor_log.csv` for metadata.
-    - `compare_bemt_thrust.py`: Runs BEMT simulations for tested rotor geometries and compares them with experimental results.
+    - `compare_bemt_thrust.py`: Runs BEMT simulations and calculates experimental Figure of Merit (FM) for validation.
 - `data/`:
     - `raw/thrust_stand/`: Contains `rotor_log.csv` (the source of truth for rotor geometry) and experimental CSV files (naming convention: `LS_XX_YY.csv`).
     - `raw/polars/`: Raw airfoil polar data.

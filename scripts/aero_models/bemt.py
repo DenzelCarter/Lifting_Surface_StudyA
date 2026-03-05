@@ -1,7 +1,7 @@
 # bemt.py
 """
 BEMT hover solver module.
-Refactored for modular use.
+Updated with Local Inflow and Prandtl Tip/Root Loss factors.
 """
 
 from __future__ import annotations
@@ -28,7 +28,6 @@ class RotorConfig:
     taper_ratio: float = 0.6  # c_tip/c_root
 
     # Twist (linear from root cutout to tip)
-    # twist_deg = twist_tip - twist_root
     twist_deg: float = -5.0
 
     V_inf: float = 0.0
@@ -39,8 +38,8 @@ class RotorConfig:
     # Solver
     vi_init: float = 3.0
     vi_tol: float = 1e-4
-    vi_max_iter: int = 80
-    relax: float = 0.35
+    vi_max_iter: int = 100
+    relax: float = 0.2  # Reduced relaxation for local stability
 
 def _linear_extrap_1d(x: np.ndarray, y: np.ndarray, xq: float) -> float:
     if xq <= x[0]:
@@ -130,45 +129,102 @@ class BEMTSolver:
         s = np.clip((r - self.cfg.r_root_cutout) / (self.cfg.R - self.cfg.r_root_cutout), 0.0, 1.0)
         return s * self.cfg.twist_deg
 
-    def blade_element_forces(self, r: np.ndarray, dr: float, omega: float, vi: float, collective_deg: float) -> Dict:
-        c = self.chord_distribution(r)
-        theta_deg = collective_deg + self.twist_distribution_deg(r)
-        Vt, Va = omega * r, self.cfg.V_inf + vi
-        W = np.sqrt(Vt**2 + Va**2)
-        phi = np.arctan2(Va, Vt)
-        alpha_req = theta_deg - np.degrees(phi)
-        Re_req = self.cfg.rho * W * c / self.cfg.mu
+    def prandtl_loss(self, r: float, vi: float, omega: float) -> float:
+        """Prandtl tip and root loss factor."""
+        if vi <= 0 or omega <= 0:
+            return 1.0
         
-        cl, cd = np.empty_like(r), np.empty_like(r)
-        re_clamped, aoa_clamped = np.zeros_like(r, dtype=bool), np.zeros_like(r, dtype=bool)
-        for i in range(len(r)):
-            cl[i], cd[i], _, re_c, aoa_c = self.polar.eval(Re_req[i], alpha_req[i])
-            re_clamped[i], aoa_clamped[i] = re_c, aoa_c
+        phi = math.atan2(self.cfg.V_inf + vi, omega * r)
+        if phi <= 0: return 1.0
+        
+        sin_phi = math.sin(phi)
+        
+        # Tip loss
+        f_tip = (self.cfg.B / 2.0) * (self.cfg.R - r) / (r * sin_phi)
+        F_tip = (2.0 / math.pi) * math.acos(max(0, min(1, math.exp(-max(0, f_tip)))))
+        
+        # Root loss
+        f_root = (self.cfg.B / 2.0) * (r - self.cfg.r_root_cutout) / (self.cfg.r_root_cutout * sin_phi)
+        F_root = (2.0 / math.pi) * math.acos(max(0, min(1, math.exp(-max(0, f_root)))))
+        
+        return max(0.01, F_tip * F_root)
 
+    def solve_element(self, r: float, dr: float, omega: float, collective_deg: float) -> Tuple[float, float, float]:
+        """Solves for local vi at a radial station."""
+        vi = self.cfg.vi_init
+        c = self.chord_distribution(np.array([r]))[0]
+        theta_deg = collective_deg + self.twist_distribution_deg(np.array([r]))[0]
+        
+        for _ in range(self.cfg.vi_max_iter):
+            phi = math.atan2(self.cfg.V_inf + vi, omega * r)
+            W = math.sqrt((omega * r)**2 + (self.cfg.V_inf + vi)**2)
+            alpha_deg = theta_deg - math.degrees(phi)
+            Re = self.cfg.rho * W * c / self.cfg.mu
+            
+            cl, cd, _, _, _ = self.polar.eval(Re, alpha_deg)
+            
+            # Blade Element Thrust per unit span
+            dT_be_dr = 0.5 * self.cfg.rho * W**2 * self.cfg.B * c * (cl * math.cos(phi) - cd * math.sin(phi))
+            
+            # Prandtl Loss
+            F = self.prandtl_loss(r, vi, omega)
+            
+            # Momentum Theory Thrust per unit span: dT = 4 * pi * r * rho * vi * (Vinf + vi) * F
+            # In hover (Vinf=0): dT = 4 * pi * r * rho * vi^2 * F
+            # solve for vi_target: vi_target = sqrt(dT_be_dr / (4 * pi * r * rho * F))
+            
+            # General case (includes Vinf)
+            # vi^2 + Vinf*vi - dT_be_dr / (4 * pi * r * rho * F) = 0
+            # vi = (-Vinf + sqrt(Vinf^2 + 4 * [dT_be_dr / (4 * pi * r * rho * F)])) / 2
+            
+            term = dT_be_dr / (4.0 * math.pi * r * self.cfg.rho * F)
+            vi_target = (-self.cfg.V_inf + math.sqrt(max(0, self.cfg.V_inf**2 + 4.0 * max(0, term)))) / 2.0
+            
+            if abs(vi_target - vi) < self.cfg.vi_tol:
+                vi = vi_target
+                break
+            vi = (1.0 - self.cfg.relax) * vi + self.cfg.relax * vi_target
+            
+        # Final forces at converged vi
+        phi = math.atan2(self.cfg.V_inf + vi, omega * r)
+        W = math.sqrt((omega * r)**2 + (self.cfg.V_inf + vi)**2)
+        alpha_deg = theta_deg - math.degrees(phi)
+        Re = self.cfg.rho * W * c / self.cfg.mu
+        cl, cd, _, _, _ = self.polar.eval(Re, alpha_deg)
+        
         q = 0.5 * self.cfg.rho * W**2
-        dT = self.cfg.B * (q * c * (cl * np.cos(phi) - cd * np.sin(phi))) * dr
-        dQ = self.cfg.B * (q * c * (cl * np.sin(phi) + cd * np.cos(phi))) * r * dr
-        return {"T": np.sum(dT), "Q": np.sum(dQ), "alpha": alpha_req, "Re": Re_req, "cfr": np.mean(re_clamped), "cfa": np.mean(aoa_clamped)}
+        dT = self.cfg.B * (q * c * (cl * math.cos(phi) - cd * math.sin(phi))) * dr
+        dQ = self.cfg.B * (q * c * (cl * math.sin(phi) + cd * math.cos(phi))) * r * dr
+        
+        return dT, dQ, vi
 
     def solve(self, collective_deg: float, rpm: float) -> Dict[str, float]:
         omega = 2.0 * math.pi * rpm / 60.0
-        r = np.linspace(self.cfg.r_root_cutout, self.cfg.R, self.cfg.n_radial)
+        r_vals = np.linspace(self.cfg.r_root_cutout, self.cfg.R, self.cfg.n_radial)
         dr = (self.cfg.R - self.cfg.r_root_cutout) / self.cfg.n_radial
-        vi = self.cfg.vi_init
-        for _ in range(self.cfg.vi_max_iter):
-            res = self.blade_element_forces(r, dr, omega, vi, collective_deg)
-            vi_target = 0.5 * (-self.cfg.V_inf + math.sqrt(max(self.cfg.V_inf**2 + 2.0 * max(res["T"], 0.0) / (self.cfg.rho * math.pi * self.cfg.R**2), 0.0)))
-            if abs(vi_target - vi) < self.cfg.vi_tol: break
-            vi = (1.0 - self.cfg.relax) * vi + self.cfg.relax * vi_target
         
-        P = res["Q"] * omega
+        total_T = 0.0
+        total_Q = 0.0
+        vis = []
+        
+        for r in r_vals:
+            dT, dQ, vi = self.solve_element(r, dr, omega, collective_deg)
+            total_T += dT
+            total_Q += dQ
+            vis.append(vi)
+        
+        P = total_Q * omega
         tip_speed = omega * self.cfg.R
         A = math.pi * self.cfg.R**2
+        
+        # Figure of Merit
+        if total_T > 0 and P > 0:
+            FM = (total_T**1.5 / (math.sqrt(2.0 * self.cfg.rho * A) * P))
+        else:
+            FM = 0.0
+            
         return {
-            "collective_deg": collective_deg, "rpm": rpm, "T_N": res["T"], "Q_Nm": res["Q"], "P_W": P,
-            "CT": res["T"] / (self.cfg.rho * A * tip_speed**2), "CP": P / (self.cfg.rho * A * tip_speed**3),
-            "FM": (res["T"]**1.5 / (math.sqrt(2.0 * self.cfg.rho * A) * P)) if res["T"] > 0 and P > 0 else 0.0,
-            "alpha_min": np.min(res["alpha"]), "alpha_max": np.max(res["alpha"]),
-            "Re_min": np.min(res["Re"]), "Re_max": np.max(res["Re"]),
-            "clamp_frac_any": max(res["cfr"], res["cfa"])
+            "collective_deg": collective_deg, "rpm": rpm, "T_N": total_T, "Q_Nm": total_Q, "P_W": P,
+            "CT": total_T / (self.cfg.rho * A * tip_speed**2), "CP": P / (self.cfg.rho * A * tip_speed**3),
+            "FM": FM, "vi_avg": np.mean(vis)
         }

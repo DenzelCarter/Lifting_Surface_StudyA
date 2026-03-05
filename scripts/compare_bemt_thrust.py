@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 import os
 import sys
+import math
 from pathlib import Path
 
 # Add scripts directory to path to import bemt
@@ -37,6 +38,8 @@ def run_comparison(thrust_summary_file, polar_parquet, output_file):
         B = test_info['B']
         r0 = test_info['r_root_cutout']
         c0 = test_info['c_root']
+        rho = 1.204 # Standard air from bemt.py
+        A = math.pi * R**2
         
         print(f"Comparing BEMT for {ls_id}: {airfoil} (Root={root_pitch}, Twist={twist}, Taper={taper})")
         
@@ -55,7 +58,8 @@ def run_comparison(thrust_summary_file, polar_parquet, output_file):
             R=R,
             B=B,
             r_root_cutout=r0,
-            c_root=c0
+            c_root=c0,
+            rho=rho
         )
         solver = BEMTSolver(config, polar)
         
@@ -68,6 +72,14 @@ def run_comparison(thrust_summary_file, polar_parquet, output_file):
                 # Collective in BEMT is the root pitch of the printed blade
                 bemt_res = solver.solve(collective_deg=root_pitch, rpm=rpm)
                 
+                # Calculate experimental FM
+                T_exp = row['Thrust_N']
+                P_exp = row['power_W']
+                if T_exp > 0 and P_exp > 0:
+                    FM_exp = (T_exp**1.5) / (math.sqrt(2.0 * rho * A) * P_exp)
+                else:
+                    FM_exp = 0.0
+                
                 combined = {
                     'ls_id': ls_id,
                     'airfoil': airfoil,
@@ -76,12 +88,14 @@ def run_comparison(thrust_summary_file, polar_parquet, output_file):
                     'twist_deg': twist,
                     'taper_ratio': taper,
                     'rpm': rpm,
-                    'T_exp_N': row['Thrust_N'],
-                    'P_exp_W': row['power_W'],
+                    'T_exp_N': T_exp,
+                    'P_exp_W': P_exp,
                     'Q_exp_Nm': row['torque_Nm'],
+                    'FM_exp': FM_exp,
                     'T_bemt_N': bemt_res['T_N'],
                     'P_bemt_W': bemt_res['P_W'],
-                    'Q_bemt_Nm': bemt_res['Q_Nm']
+                    'Q_bemt_Nm': bemt_res['Q_Nm'],
+                    'FM_bemt': bemt_res['FM']
                 }
                 results.append(combined)
             except Exception as e:
