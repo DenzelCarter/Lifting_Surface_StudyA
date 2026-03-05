@@ -1,0 +1,5 @@
+ls_id,airfoil,root_pitch,tip_pitch,taper_ratio,R,r_root_cutout,c_root,B,type,camber_pct,camber_loc_pct,thickness_pct
+LS_01,elli4518,10,5,0.6,0.25,0.044,0.07,2,ellipse,4,50,18
+LS_02,naca0018,8,8,1.0,0.25,0.044,0.07,2,naca,0,0,18
+LS_03,naca0018,12,12,1.0,0.25,0.044,0.07,2,naca,0,0,18
+LS_04,elli4518,8,3,0.6,0.25,0.044,0.07,2,ellipse,4,50,18

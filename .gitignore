@@ -1,0 +1,14 @@
+# Data and Results (to keep the repo light)
+data/processed/
+results/
+**/__pycache__/
+
+# Python environment
+.venv/
+env/
+venv/
+*.pyc
+
+# OS specific
+.DS_Store
+Thumbs.db

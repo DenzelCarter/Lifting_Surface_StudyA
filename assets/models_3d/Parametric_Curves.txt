@@ -1,0 +1,24 @@
+Ellipse Airfoil
+Root upper x:
+"c_r"*(cos(-"pitch_root"*pi/180)*(-0.25+t-"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))-sin(-"pitch_root"*pi/180)*(4*"max_camb"*(t-t^2)+"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
+
+Root upper y:
+"c_r"*(sin(-"pitch_root"*pi/180)*(-0.25+t-"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))+cos(-"pitch_root"*pi/180)*(4*"max_camb"*(t-t^2)+"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
+
+Root lower x:
+"c_r"*(cos(-"pitch_root"*pi/180)*(-0.25+t+"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))-sin(-"pitch_root"*pi/180)*(4*"max_camb"*(t-t^2)-"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
+
+Root lower y:
+"c_r"*(sin(-"pitch_root"*pi/180)*(-0.25+t+"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))+cos(-"pitch_root"*pi/180)*(4*"max_camb"*(t-t^2)-"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
+
+Tip upper x:
+"c_t"*(cos(-"pitch_tip"*pi/180)*(-0.25+t-"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))-sin(-"pitch_tip"*pi/180)*(4*"max_camb"*(t-t^2)+"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
+
+Tip upper y:
+"c_t"*(sin(-"pitch_tip"*pi/180)*(-0.25+t-"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))+cos(-"pitch_tip"*pi/180)*(4*"max_camb"*(t-t^2)+"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
+
+Tip lower x:
+"c_t"*(cos(-"pitch_tip"*pi/180)*(-0.25+t+"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))-sin(-"pitch_tip"*pi/180)*(4*"max_camb"*(t-t^2)-"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
+
+Tip lower y:
+"c_t"*(sin(-"pitch_tip"*pi/180)*(-0.25+t+"t_bar"*sqrt(t-t^2)*sin(arctan(4*"max_camb"*(1-2*t))))+cos(-"pitch_tip"*pi/180)*(4*"max_camb"*(t-t^2)-"t_bar"*sqrt(t-t^2)*cos(arctan(4*"max_camb"*(1-2*t)))))
