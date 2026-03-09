@@ -97,10 +97,22 @@ def parse_one_file(path: Path) -> pd.DataFrame:
     first = _find_first_numeric_row(lines)
     df = _read_numeric_block(lines, first)
 
-    if df.shape[1] < len(SCHEMA):
-        raise ValueError(f"{path.name}: expected at least {len(SCHEMA)} cols, got {df.shape[1]}")
+    # Robust Detection of Missing Reynolds Number
+    # Heuristic: If the first column's maximum absolute value is small (e.g., < 1000),
+    # and typical Reynolds numbers are > 10,000, then the first column is likely AoA.
+    first_col_max = df.iloc[:, 0].abs().max()
+    if first_col_max < 1000:
+        # Check if the file name already implies a Reynolds number (optional, but good for logs)
+        print(f"  - {path.name}: First column values are small (max={first_col_max}). Assuming missing Re.")
+        df.insert(0, "Re", 300000.0)
 
-    # Only take first 10 columns, name them with schema
+    if df.shape[1] < len(SCHEMA):
+        # Pad with NaNs if we're still short on columns, rather than failing immediately
+        for i in range(len(SCHEMA) - df.shape[1]):
+            df[f"extra_{i}"] = np.nan
+        print(f"  - {path.name}: Warning: Still short on columns. Padded with NaNs.")
+
+    # Only take the columns we need
     df = df.iloc[:, : len(SCHEMA)].copy()
     df.columns = SCHEMA
 

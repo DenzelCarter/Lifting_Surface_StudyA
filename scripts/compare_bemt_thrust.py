@@ -72,9 +72,22 @@ def run_comparison(thrust_summary_file, polar_parquet, output_file):
                 # Collective in BEMT is the root pitch of the printed blade
                 bemt_res = solver.solve(collective_deg=root_pitch, rpm=rpm)
                 
-                # Calculate experimental FM
+                # Calculate experimental CT, CP, and FM
                 T_exp = row['Thrust_N']
                 P_exp = row['power_W']
+                omega = 2.0 * math.pi * rpm / 60.0
+                V_tip = omega * R
+                
+                if T_exp > 0 and V_tip > 0:
+                    CT_exp = T_exp / (rho * A * V_tip**2)
+                else:
+                    CT_exp = 0.0
+                    
+                if P_exp > 0 and V_tip > 0:
+                    CP_exp = P_exp / (rho * A * V_tip**3)
+                else:
+                    CP_exp = 0.0
+                
                 if T_exp > 0 and P_exp > 0:
                     FM_exp = (T_exp**1.5) / (math.sqrt(2.0 * rho * A) * P_exp)
                 else:
@@ -91,10 +104,14 @@ def run_comparison(thrust_summary_file, polar_parquet, output_file):
                     'T_exp_N': T_exp,
                     'P_exp_W': P_exp,
                     'Q_exp_Nm': row['torque_Nm'],
+                    'CT_exp': CT_exp,
+                    'CP_exp': CP_exp,
                     'FM_exp': FM_exp,
                     'T_bemt_N': bemt_res['T_N'],
                     'P_bemt_W': bemt_res['P_W'],
                     'Q_bemt_Nm': bemt_res['Q_Nm'],
+                    'CT_bemt': bemt_res['CT'],
+                    'CP_bemt': bemt_res['CP'],
                     'FM_bemt': bemt_res['FM']
                 }
                 results.append(combined)

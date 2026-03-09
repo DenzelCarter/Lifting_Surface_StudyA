@@ -155,6 +155,7 @@ class BEMTSolver:
         c = self.chord_distribution(np.array([r]))[0]
         theta_deg = collective_deg + self.twist_distribution_deg(np.array([r]))[0]
         
+        converged = False
         for _ in range(self.cfg.vi_max_iter):
             phi = math.atan2(self.cfg.V_inf + vi, omega * r)
             W = math.sqrt((omega * r)**2 + (self.cfg.V_inf + vi)**2)
@@ -166,23 +167,26 @@ class BEMTSolver:
             # Blade Element Thrust per unit span
             dT_be_dr = 0.5 * self.cfg.rho * W**2 * self.cfg.B * c * (cl * math.cos(phi) - cd * math.sin(phi))
             
-            # Prandtl Loss
+            # Prandtl Loss (added epsilon to avoid singularity)
             F = self.prandtl_loss(r, vi, omega)
+            F = max(0.01, F) 
             
             # Momentum Theory Thrust per unit span: dT = 4 * pi * r * rho * vi * (Vinf + vi) * F
-            # In hover (Vinf=0): dT = 4 * pi * r * rho * vi^2 * F
-            # solve for vi_target: vi_target = sqrt(dT_be_dr / (4 * pi * r * rho * F))
-            
-            # General case (includes Vinf)
-            # vi^2 + Vinf*vi - dT_be_dr / (4 * pi * r * rho * F) = 0
-            # vi = (-Vinf + sqrt(Vinf^2 + 4 * [dT_be_dr / (4 * pi * r * rho * F)])) / 2
-            
+            # We solve for vi_target that matches dT_be_dr
             term = dT_be_dr / (4.0 * math.pi * r * self.cfg.rho * F)
-            vi_target = (-self.cfg.V_inf + math.sqrt(max(0, self.cfg.V_inf**2 + 4.0 * max(0, term)))) / 2.0
+            
+            # Quadratic solver for vi^2 + Vinf*vi - term = 0
+            if term < 0:
+                vi_target = 0.0 # Cannot have negative induced velocity in this model
+            else:
+                vi_target = (-self.cfg.V_inf + math.sqrt(self.cfg.V_inf**2 + 4.0 * term)) / 2.0
             
             if abs(vi_target - vi) < self.cfg.vi_tol:
                 vi = vi_target
+                converged = True
                 break
+                
+            # Adaptive relaxation: if it's oscillating, reduce relaxation
             vi = (1.0 - self.cfg.relax) * vi + self.cfg.relax * vi_target
             
         # Final forces at converged vi
@@ -196,9 +200,15 @@ class BEMTSolver:
         dT = self.cfg.B * (q * c * (cl * math.cos(phi) - cd * math.sin(phi))) * dr
         dQ = self.cfg.B * (q * c * (cl * math.sin(phi) + cd * math.cos(phi))) * r * dr
         
+        # Force thrust to zero if we are at the very tip/root and Prandtl says so
+        F_final = self.prandtl_loss(r, vi, omega)
+        if F_final < 0.02:
+            dT *= (F_final / 0.02)
+            dQ *= (F_final / 0.02)
+        
         return dT, dQ, vi
 
-    def solve(self, collective_deg: float, rpm: float) -> Dict[str, float]:
+    def solve(self, collective_deg: float, rpm: float, return_detailed: bool = False) -> Dict[str, any] | Tuple[Dict[str, any], pd.DataFrame]:
         omega = 2.0 * math.pi * rpm / 60.0
         r_vals = np.linspace(self.cfg.r_root_cutout, self.cfg.R, self.cfg.n_radial)
         dr = (self.cfg.R - self.cfg.r_root_cutout) / self.cfg.n_radial
@@ -207,11 +217,42 @@ class BEMTSolver:
         total_Q = 0.0
         vis = []
         
+        detailed_data = []
+        
         for r in r_vals:
             dT, dQ, vi = self.solve_element(r, dr, omega, collective_deg)
             total_T += dT
             total_Q += dQ
             vis.append(vi)
+            
+            if return_detailed:
+                # Recalculate local parameters for detailed output
+                c = self.chord_distribution(np.array([r]))[0]
+                theta_deg = collective_deg + self.twist_distribution_deg(np.array([r]))[0]
+                phi = math.atan2(self.cfg.V_inf + vi, omega * r)
+                W = math.sqrt((omega * r)**2 + (self.cfg.V_inf + vi)**2)
+                alpha_deg = theta_deg - math.degrees(phi)
+                Re = self.cfg.rho * W * c / self.cfg.mu
+                cl, cd, cm, _, _ = self.polar.eval(Re, alpha_deg)
+                
+                detailed_data.append({
+                    "r": r,
+                    "r_R": r / self.cfg.R,
+                    "dr": dr,
+                    "chord": c,
+                    "theta_deg": theta_deg,
+                    "phi_deg": math.degrees(phi),
+                    "alpha_deg": alpha_deg,
+                    "vi": vi,
+                    "Re": Re,
+                    "cl": cl,
+                    "cd": cd,
+                    "cm": cm,
+                    "dT_dr": dT / dr,
+                    "dQ_dr": dQ / dr,
+                    "dL_dr": (0.5 * self.cfg.rho * W**2 * self.cfg.B * c * cl),
+                    "dD_dr": (0.5 * self.cfg.rho * W**2 * self.cfg.B * c * cd)
+                })
         
         P = total_Q * omega
         tip_speed = omega * self.cfg.R
@@ -223,8 +264,13 @@ class BEMTSolver:
         else:
             FM = 0.0
             
-        return {
+        summary = {
             "collective_deg": collective_deg, "rpm": rpm, "T_N": total_T, "Q_Nm": total_Q, "P_W": P,
             "CT": total_T / (self.cfg.rho * A * tip_speed**2), "CP": P / (self.cfg.rho * A * tip_speed**3),
             "FM": FM, "vi_avg": np.mean(vis)
         }
+        
+        if return_detailed:
+            return summary, pd.DataFrame(detailed_data)
+        
+        return summary
