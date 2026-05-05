@@ -3,6 +3,15 @@ data/processed/
 results/
 **/__pycache__/
 
+# Large simulation data
+*.vtu
+
+# OpenFOAM meshes and results (excluding initial conditions in 0/)
+**/constant/polyMesh/
+**/postProcessing/
+**/[1-9]*/
+**/[1-9]*.[0-9]*/
+
 # Python environment
 .venv/
 env/

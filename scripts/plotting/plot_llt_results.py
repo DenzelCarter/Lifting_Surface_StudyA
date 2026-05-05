@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 
 CSV_PATH = Path("results/llt_all_airfoils.csv")
 SAVE_FIGS = True
-OUT_DIR = Path("results/plots/llt")
+OUT_DIR = Path("results/plots/wingborne")
 
 if not CSV_PATH.exists():
     raise FileNotFoundError(f"Missing: {CSV_PATH.resolve()}")

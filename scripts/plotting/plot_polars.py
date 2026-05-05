@@ -36,38 +36,73 @@ def interp_to_Re(df_airfoil, Re_target):
     cm = df0["cm"].values + t * (cm1_interp - df0["cm"].values)
     return pd.DataFrame({"aoa_deg": aoa, "cl": cl, "cd": cd, "cm": cm})
 
-def make_plot(ycol, ylabel, filename):
-    plt.figure(figsize=(7, 5))
-    for a in airfoils:
+def plot_suite(subset_airfoils, output_dir, title_suffix=""):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    
+    def make_plot(ycol, ylabel, filename):
+        plt.figure(figsize=(9, 6))
+        colors = plt.cm.tab20(np.linspace(0, 1, len(subset_airfoils)))
+        linestyles = ['-', '--', '-.', ':']
+        
+        for i, a in enumerate(subset_airfoils):
+            dfa = df[df["airfoil"] == a]
+            dfi = interp_to_Re(dfa, Re_target)
+            ls = linestyles[i % len(linestyles)]
+            plt.plot(dfi["aoa_deg"], dfi[ycol], linewidth=2, label=a, 
+                     color=colors[i], linestyle=ls)
+        
+        plt.xlabel("Angle of Attack (deg)")
+        plt.ylabel(ylabel)
+        plt.title(f"{ylabel} vs AoA @ Re={int(Re_target):,}{title_suffix}")
+        plt.grid(True, linestyle="--", alpha=0.4)
+        plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize='small', ncol=1)
+        plt.tight_layout()
+        if SAVE_FIGS: plt.savefig(output_dir / filename.replace(".png", ".pdf"))
+        plt.close()
+
+    make_plot("cl", "Cl", "cl_vs_aoa.pdf")
+    make_plot("cd", "Cd", "cd_vs_aoa.pdf")
+    make_plot("cm", "Cm", "cm_vs_aoa.pdf")
+
+    # Cl/Cd Plot
+    plt.figure(figsize=(9, 6))
+    colors = plt.cm.tab20(np.linspace(0, 1, len(subset_airfoils)))
+    linestyles = ['-', '--', '-.', ':']
+
+    for i, a in enumerate(subset_airfoils):
         dfa = df[df["airfoil"] == a]
         dfi = interp_to_Re(dfa, Re_target)
-        plt.plot(dfi["aoa_deg"], dfi[ycol], linewidth=2, label=a)
+        clcd = dfi["cl"] / dfi["cd"]
+        ls = linestyles[i % len(linestyles)]
+        plt.plot(dfi["aoa_deg"], clcd, linewidth=2, label=a,
+                 color=colors[i], linestyle=ls)
+
     plt.xlabel("Angle of Attack (deg)")
-    plt.ylabel(ylabel)
-    plt.title(f"{ylabel} vs AoA @ Re={int(Re_target):,}")
+    plt.ylabel("Cl/Cd")
+    plt.title(f"Cl/Cd vs AoA @ Re={int(Re_target):,}{title_suffix}")
     plt.grid(True, linestyle="--", alpha=0.4)
-    plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+    plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize='small', ncol=1)
     plt.tight_layout()
-    if SAVE_FIGS: plt.savefig(OUT_DIR / filename.replace(".png", ".pdf"))
+    if SAVE_FIGS: plt.savefig(output_dir / "clcd_vs_aoa.pdf")
     plt.close()
 
-make_plot("cl", "Cl", "cl_vs_aoa.pdf")
-make_plot("cd", "Cd", "cd_vs_aoa.pdf")
-make_plot("cm", "Cm", "cm_vs_aoa.pdf")
+# 1. Plot all airfoils
+print(f"Generating overall plots for {len(airfoils)} airfoils...")
+plot_suite(airfoils, OUT_DIR)
 
-plt.figure(figsize=(7, 5))
-for a in airfoils:
-    dfa = df[df["airfoil"] == a]
-    dfi = interp_to_Re(dfa, Re_target)
-    clcd = dfi["cl"] / dfi["cd"]
-    plt.plot(dfi["aoa_deg"], clcd, linewidth=2, label=a)
-plt.xlabel("Angle of Attack (deg)")
-plt.ylabel("Cl/Cd")
-plt.title(f"Cl/Cd vs AoA @ Re={int(Re_target):,}")
-plt.grid(True, linestyle="--", alpha=0.4)
-plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
-plt.tight_layout()
-if SAVE_FIGS: plt.savefig(OUT_DIR / "clcd_vs_aoa.pdf")
-plt.close()
+# 2. Plot specific thicknesses
+THICKNESSES = [12, 14, 18]
+for t in THICKNESSES:
+    t_str = str(t)
+    # Filter airfoils that have the thickness in their name (e.g., "12" in "elli0012")
+    # Using regex or simple check. Most follow '...XXYY' where YY is thickness.
+    subset = [a for a in airfoils if t_str in a]
+    if not subset:
+        print(f"No airfoils found for thickness {t}%")
+        continue
+    
+    print(f"Generating plots for thickness {t}% ({len(subset)} airfoils)...")
+    t_dir = OUT_DIR / f"thickness_{t}"
+    plot_suite(subset, t_dir, title_suffix=f" ({t}% Thickness)")
 
-print(f"\n✅ Plots saved to {OUT_DIR.resolve()}")
+print(f"\n✅ All plots saved to {OUT_DIR.resolve()}")

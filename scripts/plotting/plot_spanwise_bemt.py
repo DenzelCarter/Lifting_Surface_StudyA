@@ -88,7 +88,7 @@ def plot_spanwise_bemt(airfoil_name="naca0018", collective_deg=10, rpm=5000):
     plt.suptitle(f"BEMT Spanwise Profile: {airfoil_name}\nCollective={collective_deg}°, RPM={rpm}", fontsize=14)
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])
     
-    out_dir = Path("results/plots/bemt")
+    out_dir = Path("results/plots/rotorborne/bemt")
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"spanwise_{airfoil_name}_c{collective_deg}_r{rpm}.pdf"
     plt.savefig(out_path)
